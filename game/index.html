@@ -362,11 +362,8 @@ function P(lx,ly,h){
            scale, half };
 }
 function unproject(sx,sy){
-  const cp=camParams();
-  const frac=Math.max(0,Math.min(1,(sy-cp.farY)/(cp.nearY-cp.farY)));
-  const t=Math.pow(frac,1/cp.powY), d=1-t;
-  const half=cp.halfFar+(cp.halfNear-cp.halfFar)*Math.pow(t,0.9);
-  return { x:SHEET.x0+d*(SHEET.x1-SHEET.x0), y:HOUSE.y+(sx-640)/half*300 };
+  return { x:SHEET.x0+(sx-56)/(1224-56)*(SHEET.x1-SHEET.x0),
+           y:SHEET.y0+(sy-132)/(696-132)*(SHEET.y1-SHEET.y0) };
 }
 function rr(a,b,w,h,r){x.beginPath();x.roundRect(a,b,w,h,r);}
 function circ(a,b,r,col){x.beginPath();x.arc(a,b,r,0,7);x.fillStyle=col;x.fill();}
@@ -501,9 +498,8 @@ function inSweepScene(){
 function drawScene(){
   const t=S.t;
   if(S.coverStage) return drawCoverScene();
-  if(inSweepScene()) return drawSweepScene();
-  if(S.banner&&S.matchDone) return drawWinScene();
-  if(S.banner) return drawHouseScene(true);
+  if(S.phase==='sliding'||S.phase==='aim'||S.phase==='charging'||S.phase==='aiThink') return drawOverhead();
+  if(S.banner) return drawOverhead();
   const g=x.createLinearGradient(0,0,0,800);
   g.addColorStop(0,'#0a3a5c');g.addColorStop(0.5,'#062842');g.addColorStop(1,'#031626');
   x.fillStyle=g;x.fillRect(0,0,1280,800);
@@ -1021,108 +1017,248 @@ function abyssBackdrop(horizonY,scene){
     }
   }
 }
-function drawCoverScene(){
-  // Cover merge (my lord): frame 1's overhead view, but the sheet runs
-  // STRAIGHT and vertical like the release/aim board — house centred at
-  // the far end, lane lines parallel, no diagonal trapezoid — with
-  // frame 4's HUD and elements on top: score/end/hammer bar, guide,
-  // sweep-energy bar, two sweepers either side of the sliding stone.
-  // The whole brief reads in one frame: sheet from above, house, both
-  // teams' stones, lit brush trail, end/hammer/score. Staging only;
-  // live gameplay keeps its low sweeping camera (frame 4).
-  const t=S.t;
-  const g=x.createLinearGradient(0,0,0,800);
-  g.addColorStop(0,'#0a3a5c');g.addColorStop(0.5,'#062842');g.addColorStop(1,'#031626');
-  x.fillStyle=g;x.fillRect(0,0,1280,800);
-  x.save();x.globalAlpha=0.10;
-  for(let i=0;i<5;i++){const rx=140+i*260+Math.sin(t*0.2+i)*24;
-    poly([[rx,0],[rx+90,0],[rx+230,800],[rx+40,800]],'#9fe8ff');}
+// ---------- ronde 2: overhead horizontal arena ----------
+// Blind 1 verdict: the board that beat us was a clean overhead sheet,
+// big house, one stone being swept. So the whole live game now plays
+// on that frame: sheet runs left -> right, house huge at the right
+// end, stone swept into it, Abyss Glass as the arena skin (dark
+// glass, glowing cracks, whale shadow under the sheet). Mechanics,
+// physics and rules are untouched; only the camera changed.
+const OH={x0:56,x1:1224,y0:132,y1:696};
+function ohX(lx){return OH.x0+(lx-SHEET.x0)/(SHEET.x1-SHEET.x0)*(OH.x1-OH.x0);}
+function ohY(ly){return OH.y0+(ly-SHEET.y0)/(SHEET.y1-SHEET.y0)*(OH.y1-OH.y0);}
+function ohP(s){return {x:ohX(s.x),y:ohY(s.y)};}
+const OH_HOUSE={x:ohX(HOUSE.x),y:ohY(HOUSE.y),r:228};
+const CRACKS=[];
+{let seed=97;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+ for(let i=0;i<14;i++){let px=90+rnd()*760,py=160+rnd()*500,a=rnd()*6.28;
+   const pts=[[px,py]];
+   for(let j=0;j<5;j++){a+=(rnd()-0.5)*1.1;px+=Math.cos(a)*(36+rnd()*54);
+     py+=Math.sin(a)*(20+rnd()*34);pts.push([px,py]);}
+   CRACKS.push(pts);}}
+function ohStone(s,r,highlight){
+  const p=ohP(s);r=r||37;
+  ell(p.x+5,p.y+9,r*1.08,r*0.92,'rgba(0,8,18,.5)');
+  const g=x.createRadialGradient(p.x-r*0.35,p.y-r*0.4,r*0.15,p.x,p.y,r);
+  g.addColorStop(0,'#c3d2df');g.addColorStop(0.55,'#7d8fa1');g.addColorStop(1,'#3c4856');
+  circ(p.x,p.y,r,g);
+  circ(p.x,p.y,r*0.68,TEAM[s.team].col);
+  circ(p.x,p.y,r*0.68,'rgba(255,255,255,.14)');
+  // handle across the top, turned by spin
+  const a=(s.spin||0)*0.8+S.t*(Math.hypot(s.vx,s.vy)>5?(s.spin||0)*1.8:0);
+  x.save();x.translate(p.x,p.y);x.rotate(a);
+  x.strokeStyle=TEAM[s.team].dark;x.lineWidth=r*0.3;x.lineCap='round';
+  x.beginPath();x.arc(0,r*0.12,r*0.42,Math.PI*1.08,Math.PI*1.92);x.stroke();
+  circ(0,-r*0.34,r*0.17,TEAM[s.team].dark);x.restore();
+  ell(p.x-r*0.34,p.y-r*0.44,r*0.34,r*0.16,'rgba(255,255,255,.65)',-0.6);
+  if(highlight){x.strokeStyle='#eaffff';x.lineWidth=4;
+    x.shadowColor='#5eeaff';x.shadowBlur=14;
+    x.beginPath();x.arc(p.x,p.y,r+8,0,7);x.stroke();x.shadowBlur=0;}
+  return p;
+}
+function ohSweeper(px,py,col,hair,phase,flip){
+  // top-down sweeper: body, head, two arms to a broom working the
+  // ice just ahead of the stone (toward the house, +x)
+  // ronde 2 polish (Iris blind read): slightly larger, bright outline
+  // so the sweeper reads at thumbnail size against the dark glass
+  x.save();x.translate(px,py);x.scale(1.2,1.2);x.translate(-px,-py);
+  const bob=Math.sin(phase)*7;
+  ell(px+4,py+10,30,24,'rgba(0,8,18,.45)');
+  x.strokeStyle='rgba(234,255,255,.95)';x.lineWidth=3.5;
+  x.shadowColor='#5eeaff';x.shadowBlur=10;
+  x.beginPath();x.ellipse(px,py,30,36,flip*0.35,0,7);x.stroke();x.shadowBlur=0;
+  const g=x.createLinearGradient(px-26,py-30,px+30,py+30);
+  g.addColorStop(0,shade(col,1.3));g.addColorStop(1,shade(col,0.6));
+  ell(px,py,27,33,g,flip*0.35);
+  ell(px-14,py+flip*30,15,9,'#16283a',flip*0.5);   // skidding foot
+  ell(px+8,py-flip*34,15,9,'#16283a',-flip*0.4);
+  circ(px+16,py-flip*6,16,'#f2c894');              // head
+  x.fillStyle=hair;x.beginPath();
+  x.arc(px+13,py-flip*6,16,Math.PI*0.6,Math.PI*1.75);x.fill();
+  circ(px+2,py-flip*20,7,hair);                    // bun / ponytail knot
+  const bx=px+78,by=py+flip*16+bob;                // broom head
+  seg({x:px+20,y:py-flip*14},{x:bx-16,y:by-flip*10},11,col);
+  seg({x:px+22,y:py+flip*16},{x:bx-20,y:by+flip*8},11,shade(col,0.75));
+  seg({x:px+24,y:py},{x:bx,y:by},6,'#d7e6f2');     // shaft
+  x.save();x.translate(bx,by);x.rotate(flip*0.28+Math.sin(phase)*0.16);
+  rr(-13,-34,26,68,8);x.fillStyle='#19c2e8';x.fill();
+  x.strokeStyle='#eaffff';x.lineWidth=3;x.stroke();
+  x.strokeStyle='rgba(4,60,90,.7)';x.lineWidth=3;
+  for(let i=-2;i<=2;i++){x.beginPath();x.moveTo(-13,i*13);x.lineTo(13,i*13);x.stroke();}
   x.restore();
+  // ice spray off the brush
+  x.fillStyle='rgba(255,255,255,.9)';
+  for(let i=0;i<10;i++)
+    circ(bx+16+((i*29+phase*40)%44),by-26+((i*17)%52),2.4,'rgba(255,255,255,.85)');
+  x.restore();
+}
+function drawOverhead(){
+  const t=S.t;
+  // abyss around the glass
+  const bg=x.createRadialGradient(640,400,120,640,400,900);
+  bg.addColorStop(0,'#0a3d63');bg.addColorStop(0.55,'#052a47');bg.addColorStop(1,'#02101f');
+  x.fillStyle=bg;x.fillRect(0,0,1280,800);
   for(const [px,py,r,ph] of PLANKTON)
-    circ(px+Math.sin(t*0.4+ph)*6,py+Math.cos(t*0.3+ph)*5,r,'rgba(159,232,255,.5)');
-  // whale outside the sheet, right side, head toward the arena; body
-  // partly off-frame is fine, the object just has to read
-  drawWhale(t,0.78,420,1340,-1);
-  // straight vertical glass sheet, release-board orientation; lengthened
-  // and widened a little (my lord) so both sweepers and the stone fit
-  // inside the board's bounds, feet included, without shrinking them
-  const SX=280,SY=118,SW=720,SH=668;
-  poly([[SX,SY],[SX+SW,SY],[SX+SW,SY+SH],[SX,SY+SH]],'rgba(196,238,252,.44)');
-  // parallel lane lines + centre line, all vertical
-  [400,520,640,760,880].forEach((lx,i)=>
-    seg({x:lx,y:SY},{x:lx,y:SY+SH},i===2?3:2,
-        i===2?'rgba(94,234,255,.7)':'rgba(190,235,252,.42)'));
-  // faint horizontal grid, straight across
-  for(let gy=SY+64;gy<SY+SH;gy+=64)
-    seg({x:SX,y:gy},{x:SX+SW,y:gy},1.4,'rgba(220,250,255,.20)');
-  // hog lines across the sheet + free-guard zone label
-  seg({x:SX,y:502},{x:SX+SW,y:502},5,'rgba(255,92,120,.75)');
-  seg({x:SX,y:702},{x:SX+SW,y:702},5,'rgba(255,92,120,.55)');
-  text('FREE-GUARD ZONE',640,526,13,'rgba(191,252,255,.9)','center',900);
-  // pebble speckle on the glass, mirrored about the axis x=640 so the
-  // board reads symmetric (my lord)
-  for(const [lx,ly,r] of PEBBLES){
-    const px=SX+(ly-SHEET.y0)/(SHEET.y1-SHEET.y0)*SW;
-    const py=SY+(1-(lx-SHEET.x0)/(SHEET.x1-SHEET.x0))*SH;
-    if(px>SX+8&&px<SX+SW-8){
-      ell(px,py,r*1.7,r*0.8,'rgba(255,255,255,.32)');
-      ell(1280-px,py,r*1.7,r*0.8,'rgba(255,255,255,.32)');
+    circ(px+Math.sin(t*0.4+ph)*6,py+Math.cos(t*0.3+ph)*5,r,'rgba(159,232,255,.45)');
+  // whale shadow gliding under the glass, left half
+  x.save();x.globalAlpha=0.46;
+  drawWhale(t,0.62,452,300+Math.sin(t*0.05)*40,1);
+  x.restore();
+  // dark glass sheet, edge to edge
+  const sg=x.createLinearGradient(OH.x0,OH.y0,OH.x1,OH.y1);
+  sg.addColorStop(0,'rgba(150,220,245,.34)');
+  sg.addColorStop(0.5,'rgba(90,180,225,.26)');
+  sg.addColorStop(1,'rgba(120,215,250,.36)');
+  rr(OH.x0,OH.y0,OH.x1-OH.x0,OH.y1-OH.y0,26);x.fillStyle=sg;x.fill();
+  x.save();rr(OH.x0,OH.y0,OH.x1-OH.x0,OH.y1-OH.y0,26);x.clip();
+  // glowing cracks in the glass
+  for(const pts of CRACKS){
+    x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));
+    x.strokeStyle='rgba(94,234,255,.34)';x.lineWidth=2.2;
+    x.shadowColor='#5eeaff';x.shadowBlur=7;x.stroke();x.shadowBlur=0;
+  }
+  for(const [lx,ly,r] of PEBBLES)
+    ell(ohX(lx),ohY(ly),r*1.8,r*1.1,'rgba(255,255,255,.30)');
+  // lane lines + centre line, straight horizontal
+  [SHEET.y0+96,HOUSE.y-150,HOUSE.y,HOUSE.y+150,SHEET.y1-96].forEach((ly,i)=>{
+    seg({x:OH.x0,y:ohY(ly)},{x:OH.x1,y:ohY(ly)},i===2?3.5:2,
+        i===2?'rgba(94,234,255,.75)':'rgba(190,235,252,.4)');});
+  // hog lines + free-guard zone
+  [330,HOG_FAR].forEach(lx=>
+    seg({x:ohX(lx),y:OH.y0},{x:ohX(lx),y:OH.y1},5,'rgba(255,92,120,.8)'));
+  x.fillStyle='rgba(94,234,255,.08)';
+  x.fillRect(ohX(HOG_FAR),OH.y0,ohX(HOUSE.x-HOUSE.r)-ohX(HOG_FAR),OH.y1-OH.y0);
+  text('FREE-GUARD ZONE',(ohX(HOG_FAR)+ohX(HOUSE.x-HOUSE.r))/2,OH.y0+30,15,
+       'rgba(191,252,255,.9)','center',900);
+  // hack
+  ell(ohX(HACK.x),ohY(HACK.y),34,13,'rgba(94,234,255,.9)');
+  // house: huge, right end, lit from below the glass
+  const hc=OH_HOUSE;
+  const glow=x.createRadialGradient(hc.x,hc.y,20,hc.x,hc.y,hc.r*1.55);
+  glow.addColorStop(0,'rgba(94,234,255,.55)');glow.addColorStop(1,'rgba(94,234,255,0)');
+  x.fillStyle=glow;x.beginPath();x.arc(hc.x,hc.y,hc.r*1.55,0,7);x.fill();
+  ell(hc.x,hc.y+14,hc.r,hc.r,'#064a75');
+  [[1,'#0e7fd6'],[0.75,'#f4fbff'],[0.5,'#e83a5c'],[0.24,'#f4fbff']]
+    .forEach(([k,col])=>{circ(hc.x,hc.y+7*k,hc.r*k,shade(col,0.7));
+                         circ(hc.x,hc.y,hc.r*k,col);});
+  circ(hc.x,hc.y,11,'#062842');
+  seg({x:hc.x,y:OH.y0},{x:hc.x,y:OH.y1},2,'rgba(6,40,66,.35)');
+  // lit brush trail behind the stone, joined right up to the stone
+  // itself so the sweep line never stops short of it (Iris blind read)
+  if(S.trail.length>1){
+    const trailPts=S.sliding&&S.stones.includes(S.sliding)
+      ? [...S.trail,{x:S.sliding.x,y:S.sliding.y}] : S.trail;
+    for(const [w,a] of [[34,0.16],[20,0.36],[9,0.9]]){
+      x.beginPath();
+      trailPts.forEach((p,i)=>{const q=ohP(p);i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);});
+      x.lineWidth=w;x.lineCap='round';x.lineJoin='round';
+      x.strokeStyle='rgba(94,234,255,'+(S.sweeping?a:a*0.55)+')';
+      x.shadowColor='#5eeaff';x.shadowBlur=S.sweeping?18:0;x.stroke();x.shadowBlur=0;
     }
   }
-  x.beginPath();x.rect(SX,SY,SW,SH);
-  x.strokeStyle='rgba(94,234,255,.95)';x.lineWidth=3.5;
-  x.shadowColor='#5eeaff';x.shadowBlur=12;x.stroke();x.shadowBlur=0;
-  // house centred at the far end, from above, lit from below the glass
-  const hx=640,hy=312,sq=0.8;
-  const glow=x.createRadialGradient(hx,hy,10,hx,hy,260);
-  glow.addColorStop(0,'rgba(94,234,255,.6)');glow.addColorStop(1,'rgba(94,234,255,0)');
-  x.save();x.translate(hx,hy);x.scale(1,sq);x.translate(-hx,-hy);
-  x.fillStyle=glow;x.beginPath();x.arc(hx,hy,260,0,7);x.fill();x.restore();
-  ell(hx,hy+12,158,158*sq,'#075a8c');
-  ell(hx,hy+6,156,156*sq,'#0a6aa8');
-  [[154,'#0e7fd6'],[116,'#f4fbff'],[77,'#e83a5c'],[38,'#f4fbff']]
-    .forEach(([r,col])=>{ell(hx,hy+5,r,r*sq,shade(col,0.72));
-                         ell(hx,hy,r,r*sq,col);});
-  ell(hx,hy,10,10*sq,'#062842');
-  seg({x:hx,y:SY+6},{x:hx,y:hy+150},2,'rgba(6,40,66,.35)');
-  // stones of both teams in and around the house, plus guards — paired
-  // mirror images about the board axis x=640 (my lord: papan simetris)
-  drawBigStone(590,292,31,'you',1);
-  drawBigStone(702,302,31,'rival',-1);
-  drawBigStone(548,368,29,'you',-1);
-  drawBigStone(726,360,29,'rival',1);
-  drawBigStone(530,464,30,'rival',1);   // guard
-  drawBigStone(742,474,30,'you',-1);    // guard
-  // lit cyan brush trail curving naturally behind the stone, which has
-  // drifted right of the centre axis mid-slide (Iris: full symmetry read
-  // as a diagram, not a match moment — my lord: pecah simetri sedikit);
-  // dotted line ahead curls back toward the house
-  for(const [w,a] of [[44,0.16],[26,0.34],[11,0.85]]){
-    x.beginPath();x.moveTo(612,782);
-    x.quadraticCurveTo(648,714,690,650);
-    x.lineWidth=w;x.lineCap='round';
-    x.strokeStyle='rgba(94,234,255,'+a+')';
-    x.shadowColor='#5eeaff';x.shadowBlur=16;x.stroke();x.shadowBlur=0;
+  // aim: chevron line hack -> broom, curling read
+  if((S.phase==='aim'||S.phase==='charging')&&S.turn==='you'){
+    const angle=Math.max(-0.32,Math.min(0.32,Math.atan2(S.aim.y-HACK.y,S.aim.x-HACK.x)));
+    const speed=S.phase==='charging'?chargeSpeed():(S.suggested?S.suggested.speed:285);
+    const ghost=[{id:-1,team:'you',x:HACK.x,y:HACK.y,
+      vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,spin:S.spin}];
+    const path=[];
+    for(let i=0;i<260&&RC.anyMoving(ghost);i++){
+      RC.step(ghost,1/60,{ice:S.mode==='match'?iceNow().mult:1});
+      if(i%5===0)path.push({x:ghost[0].x,y:ghost[0].y});
+    }
+    path.slice(0,Math.floor(path.length*0.6)).forEach((p,i,arr)=>{
+      const q=ohP(p);
+      circ(q.x,q.y,8,'rgba(94,234,255,'+(0.95*(1-i/arr.length))+')');
+    });
+    const ap=ohP(S.aim);
+    x.strokeStyle='#ff5c78';x.lineWidth=5;
+    x.beginPath();x.arc(ap.x,ap.y,26,0,7);x.stroke();
+    seg({x:ap.x-36,y:ap.y},{x:ap.x+36,y:ap.y},4,'#ff5c78');
+    seg({x:ap.x,y:ap.y-36},{x:ap.x,y:ap.y+36},4,'#ff5c78');
+    // skip standing at the broom, thrower crouched at the hack
+    ohSweeper(OH_HOUSE.x+40,OH.y0+56,CAST.skip.col,CAST.skip.hair,0,1);
+    ohStone({x:HACK.x,y:HACK.y,team:'you',spin:S.spin,vx:0,vy:0},37,false);
+    ohSweeper(ohX(HACK.x)-64,ohY(HACK.y)+84,CAST.lead.col,CAST.lead.hair,0,-1);
   }
-  for(let i=1;i<=5;i++){const p=i/6,q=1-p;
-    circ(q*q*694+2*q*p*682+p*p*648,q*q*584+2*q*p*528+p*p*472,
-         7-4*p,'rgba(94,234,255,'+(0.8-0.55*p)+')');}
-  // the moment, frame-4 style: two sweepers either side of the sliding
-  // stone at the near end of the straight sheet, symmetry broken a
-  // little — right sweeper nearer the camera (bigger, lower), poses at
-  // different sweep phases, feet still inside the board (280..1000)
-  drawFigure(430,714,230,1,'sweep',CAST.lead.col,CAST.lead.hair,t*15,CAST.lead.style);
-  drawFigure(884,738,262,-1,'sweep',CAST.second.col,CAST.second.hair,t*15+2.1,CAST.second.style);
-  x.fillStyle='rgba(255,255,255,.9)';
-  for(let i=0;i<22;i++){const a=(i/22)*Math.PI-Math.PI;
-    circ(690+Math.cos(a)*(44+(i%5)*9),648+Math.sin(a)*15,2.6,
-         'rgba(255,255,255,.85)');}
-  drawBigStone(690,622,45,'you',1); // off-axis stone, brushes stay clear
-  // frame 4 HUD: score/end/hammer + banner + speed, guide, energy bar
-  drawTopHUD();
-  drawGuide();
-  drawSweepEnergyBar();
+  // stones, shot rock ringed
+  const shot=RC.shotRock(S.stones);
+  for(const s of S.stones)
+    ohStone(s,37,shot&&s.id===shot.id&&S.phase!=='sliding');
+  // sweepers working either side of the sliding stone
+  if(S.phase==='sliding'&&S.sliding&&S.stones.includes(S.sliding)&&S.sliding.x<HOUSE.x-120){
+    const s=S.sliding,p=ohP(s);
+    const A=s.team==='you'?CAST.lead:CAST.rivalA;
+    const B=s.team==='you'?CAST.second:CAST.rivalB;
+    const ph=S.sweeping?t*15:t*3;
+    ohSweeper(p.x-34,p.y-96,A.col,A.hair,ph,1);
+    ohSweeper(p.x-34,p.y+96,B.col,B.hair,ph+2.2,-1);
+  }
+  if(S.phase==='sliding'&&S.sliding&&S.stones.includes(S.sliding)){
+    const p=ohP(S.sliding);
+    for(let i=1;i<=6;i++){const q=i/7;
+      circ(p.x+(OH_HOUSE.x-p.x)*q,p.y+(OH_HOUSE.y-p.y)*q*q,7-4*q,
+           'rgba(94,234,255,'+(0.75-0.5*q)+')');}
+  }
+  // ice shards
+  for(const sh of S.shards){const p=ohP(sh);circ(p.x,p.y,4,'#fff');}
+  x.restore();
+  // glass edge
+  rr(OH.x0,OH.y0,OH.x1-OH.x0,OH.y1-OH.y0,26);
+  x.strokeStyle='rgba(94,234,255,.95)';x.lineWidth=4;
+  x.shadowColor='#5eeaff';x.shadowBlur=16;x.stroke();x.shadowBlur=0;
+  drawOverheadHUD();
 }
+function drawOverheadHUD(){
+  // minimal top strip: score, phase, end. Nothing competes with the
+  // sheet in the thumbnail.
+  glassPanel(18,16,300,92,16);
+  [['you',50],['rival',92]].forEach(([team,yy])=>{
+    circ(50,yy-9,14,TEAM[team].col);
+    text(team==='you'?'You':'Rival',76,yy,23,'#e8fbff','left',800);
+    if(S.hammer===team)hammerIcon(190,yy-18,18);
+    text(S.score[team],292,yy+2,34,'#fff','right',900);
+  });
+  const banner=S.phase==='sliding'&&S.currentShot&&S.currentShot.call==='takeout'
+      ?'TAKEOUT!'
+    :S.phase==='sliding'?'SWEEPING!'
+    :S.phase==='charging'?'RELEASE!'
+    :S.phase==='aim'&&S.turn==='you'?'YOUR STONE'
+    :S.phase==='banner'?'END '+S.end+' COMPLETE':'RIVAL STONE';
+  text(banner,640,72,46,'#ffffff','center',900);
+  glassPanel(1006,16,256,92,16);
+  text('End '+S.end+' / '+S.ends,1134,58,28,'#e8fbff','center',900);
+  text(iceNow().name,1134,92,18,'#bffcff','center',700);
+  if(S.phase==='sliding'&&S.sliding&&S.sliding.team==='you'){
+    const gx=390,gy=738,gw=500;
+    text('SWEEP ENERGY'+(S.sweepToggle?' · ON':''),gx,gy-10,15,'#bffcff','left',900);
+    rr(gx,gy,gw,22,11);x.fillStyle='rgba(6,40,66,.85)';x.fill();
+    x.save();rr(gx,gy,gw,22,11);x.clip();
+    const wg=x.createLinearGradient(gx,0,gx+gw,0);
+    wg.addColorStop(0,'#0e7fd6');wg.addColorStop(1,'#5eeaff');
+    x.fillStyle=wg;x.fillRect(gx,gy,gw*S.sweepEnergy/100,22);x.restore();
+    rr(gx,gy,gw,22,11);x.strokeStyle='rgba(191,252,255,.9)';x.lineWidth=2.5;x.stroke();
+  }
+  if(S.phase==='aim'||S.phase==='charging'){
+    // weight gauge, bottom centre, zones + suggested marker
+    const gx=390,gy=738,gw=500;
+    const power=S.phase==='charging'?S.charge
+      :S.suggested?Math.max(0,Math.min(1,(S.suggested.speed-185)/345)):0.47;
+    text('WEIGHT  '+(S.spin<0?'◀ CURL L':'CURL R ▶'),gx,gy-10,15,'#bffcff','left',900);
+    rr(gx,gy,gw,22,11);x.fillStyle='rgba(4,30,52,.9)';x.fill();
+    x.save();rr(gx,gy,gw,22,11);x.clip();
+    [['rgba(47,191,113,.9)',0.10,0.34],['rgba(14,127,214,.95)',0.34,0.62],
+     ['rgba(232,58,92,.95)',0.62,1]].forEach(([col,z0,z1])=>{
+      x.fillStyle=col;x.fillRect(gx+z0*gw,gy,(z1-z0)*gw,22);});
+    x.fillStyle='rgba(255,255,255,.9)';x.fillRect(gx,gy,gw*power,22);
+    x.restore();
+    rr(gx,gy,gw,22,11);x.strokeStyle='rgba(191,252,255,.9)';x.lineWidth=2.5;x.stroke();
+    text('GUARD',gx+gw*0.22,gy+42,13,'#bffcff','center',900);
+    text('DRAW',gx+gw*0.48,gy+42,13,'#bffcff','center',900);
+    text('TAKEOUT',gx+gw*0.81,gy+42,13,'#bffcff','center',900);
+  }
+}
+function drawCoverScene(){ drawOverhead(); }
 function drawSweepScene(){
   // reference sweeping frame, abyss arena: stone huge in the foreground,
   // two sweepers acting either side, skip behind, house on the horizon
@@ -1480,12 +1616,12 @@ function stageShot(kind){
     S.perTeam={you:6,rival:5};
     add('you',872,382);add('rival',952,478);add('you',838,492);
     add('rival',690,300);add('rival',560,610);
-    const s=add('you',452,508,1);s.vx=172;s.vy=-30;
+    const s=add('you',648,498,1);s.vx=178;s.vy=-26;
     S.sliding=s;S.phase='sliding';S.sweeping=true;S.sweepToggle=true;
     S.sweepEnergy=72;S.cam=0;S.coverStage=true;
     S.currentShot={team:'you',power:62,spin:1,call:'draw'};
     S.trail=[];for(let i=0;i<=26;i++){const p=i/26;
-      S.trail.push({x:205+247*p,y:612-104*p*p+Math.sin(p*4)*10,sweep:true});}
+      S.trail.push({x:205+443*p,y:612-114*p*p+Math.sin(p*4)*10,sweep:true});}
   }else if(kind==='aim'){
     S.end=2;S.score={you:2,rival:2};S.hammer='rival';S.thrown=6;
     S.perTeam={you:3,rival:3};

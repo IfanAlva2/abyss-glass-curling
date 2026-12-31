@@ -8,13 +8,13 @@
 
 Curling on a frosted glass-ice sheet suspended over the deep sea.
 A great whale circles outside the sheet, the house glows from below,
-and every sweep lights a cyan brush trail across the glass. The game is
-played in four frames: aim behind the crouching thrower with a chevron
-line to the house, sweep from a low camera beside the stone with two
-sweepers acting either side, watch the house from above as stones land,
-and finish on a win frame with match statistics. A top-down sheet
-minimap, stone-speed gauge and 0-12 m distance bar stay on screen, and
-the abyss guide calls each phase.
+and every sweep lights a cyan brush trail across the glass. The whole
+match plays on one overhead arena: the sheet runs left to right, the
+house is huge at the right end, and two sweepers work either side of
+the stone as it curls in. Aim shows the predicted line to the broom,
+the weight gauge carries Guard / Draw / Takeout zones, and the end
+finishes on a house result frame and a win frame with match
+statistics.
 
 ## Play
 
